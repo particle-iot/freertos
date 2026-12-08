@@ -296,15 +296,8 @@ typedef struct tskTaskControlBlock 			/* The old naming convention is used to pr
 		uint32_t		ulRunTimeCounter;	/*< Stores the amount of time the task has spent in the Running state. */
 	#endif
 
-	#if ( configUSE_NEWLIB_REENTRANT == 1 )
-		/* Allocate a Newlib reent structure that is specific to this task.
-		Note Newlib support has been included by popular demand, but is not
-		used by the FreeRTOS maintainers themselves.  FreeRTOS is not
-		responsible for resulting newlib operation.  User must be familiar with
-		newlib and must provide system-wide implementations of the necessary
-		stubs. Be warned that (at the time of writing) the current newlib design
-		implements a system-wide malloc() that must be provided with locks. */
-		struct	_reent xNewLib_reent;
+	#if ( configUSE_C_RUNTIME_TLS_SUPPORT == 1 )
+		configTLS_BLOCK_TYPE xTLSBlock; /*< Memory block used as Thread Local Storage (TLS) Block for the task. */
 	#endif
 
 	#if( configUSE_TASK_NOTIFICATIONS == 1 )
@@ -997,10 +990,10 @@ UBaseType_t x;
 	}
 	#endif
 
-	#if ( configUSE_NEWLIB_REENTRANT == 1 )
+	#if ( configUSE_C_RUNTIME_TLS_SUPPORT == 1 )
 	{
-		/* Initialise this task's Newlib reent structure. */
-		_REENT_INIT_PTR( ( &( pxNewTCB->xNewLib_reent ) ) );
+		/* Allocate and initialize memory for the task's TLS Block. */
+		configINIT_TLS_BLOCK( pxNewTCB->xTLSBlock, pxTopOfStack );
 	}
 	#endif
 
@@ -2048,13 +2041,13 @@ BaseType_t xReturn;
 		starts to run. */
 		portDISABLE_INTERRUPTS();
 
-		#if ( configUSE_NEWLIB_REENTRANT == 1 )
+		#if ( configUSE_C_RUNTIME_TLS_SUPPORT == 1 )
 		{
-			/* Switch Newlib's _impure_ptr variable to point to the _reent
-			structure specific to the task that will run first. */
-			_impure_ptr = &( pxCurrentTCB->xNewLib_reent );
+			/* Switch C-Runtime's TLS Block to point to the TLS
+			block specific to the task that will run first. */
+			configSET_TLS_BLOCK( pxCurrentTCB->xTLSBlock );
 		}
-		#endif /* configUSE_NEWLIB_REENTRANT */
+		#endif
 
 		xNextTaskUnblockTime = portMAX_DELAY;
 		xSchedulerRunning = pdTRUE;
@@ -3146,13 +3139,13 @@ void vTaskSwitchContext( void )
 		}
 		#endif
 
-		#if ( configUSE_NEWLIB_REENTRANT == 1 )
+		#if ( configUSE_C_RUNTIME_TLS_SUPPORT == 1 )
 		{
-			/* Switch Newlib's _impure_ptr variable to point to the _reent
-			structure specific to this task. */
-			_impure_ptr = &( pxCurrentTCB->xNewLib_reent );
+			/* Switch C-Runtime's TLS Block to point to the TLS
+			Block specific to this task. */
+			configSET_TLS_BLOCK( pxCurrentTCB->xTLSBlock );
 		}
-		#endif /* configUSE_NEWLIB_REENTRANT */
+		#endif
 	}
 }
 /*-----------------------------------------------------------*/
@@ -3980,13 +3973,12 @@ static void prvCheckTasksWaitingTermination( void )
 		want to allocate and clean RAM statically. */
 		portCLEAN_UP_TCB( pxTCB );
 
-		/* Free up the memory allocated by the scheduler for the task.  It is up
-		to the task to free any memory allocated at the application level. */
-		#if ( configUSE_NEWLIB_REENTRANT == 1 )
+		#if ( configUSE_C_RUNTIME_TLS_SUPPORT == 1 )
 		{
-			_reclaim_reent( &( pxTCB->xNewLib_reent ) );
+			/* Free up the memory allocated for the task's TLS Block. */
+			configDEINIT_TLS_BLOCK( pxTCB->xTLSBlock );
 		}
-		#endif /* configUSE_NEWLIB_REENTRANT */
+		#endif
 
 		#if( ( configSUPPORT_DYNAMIC_ALLOCATION == 1 ) && ( configSUPPORT_STATIC_ALLOCATION == 0 ) && ( portUSING_MPU_WRAPPERS == 0 ) )
 		{
